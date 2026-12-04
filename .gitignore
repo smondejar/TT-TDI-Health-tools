@@ -1,0 +1,12 @@
+out/
+*.apk
+*.idsig
+*.keystore
+*.jks
+# readings, recordings and search results from a car
+tools/*.txt
+*.csv
+*.sum
+*.zip
+__pycache__/
+.venv/
