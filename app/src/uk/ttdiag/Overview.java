@@ -12,6 +12,8 @@ public final class Overview {
     private static final int EGR_DRIVES = 10;
 
     public final Health.Result dpf, egr;
+    /** Driving habits; not part of the overall figure. */
+    public final Health.Result carbon;
     /** The lower of DPF and EGR; null until both are known. */
     public final Integer overall;
     /** Fault codes from the newest drive that could read them; null if none could. */
@@ -21,7 +23,8 @@ public final class Overview {
     public final int warmDrives;
 
     private Overview(Health.Result dpf, Health.Result egr, List<String> stored, List<String> pending,
-            List<Double> intervals, double egrSeconds, int warmDrives) {
+            List<Double> intervals, double egrSeconds, int warmDrives, Health.Result carbon) {
+        this.carbon = carbon;
         this.dpf = dpf;
         this.egr = egr;
         this.overall = dpf.score == null || egr.score == null ? null : Math.min(dpf.score, egr.score);
@@ -90,6 +93,6 @@ public final class Overview {
         return new Overview(
                 Health.dpf(newest(drives, "soot_calc_g"), newest(drives, "ash_g"), intervals, known),
                 Health.egr(counted, bad, known),
-                stored, pending, intervals, counted, warm);
+                stored, pending, intervals, counted, warm, Health.carbon(drives, intervals));
     }
 }

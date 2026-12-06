@@ -37,6 +37,7 @@ final class Store {
     private Writer log;
     private File logFile;
     private EgrStats egr;
+    private DriveStats driving;
     private Sample first, last;
     private List<String> stored, pending;
     private long summaryAt;
@@ -58,6 +59,7 @@ final class Store {
             log = new FileWriter(logFile, true);
             log.write(Record.header() + "\n");
             egr = new EgrStats();
+            driving = new DriveStats();
             first = sample;
             summaryAt = 0;
             warm = false;
@@ -68,6 +70,7 @@ final class Store {
         log.write(Record.line(sample) + "\n");
         log.flush();
         egr.add(sample);
+        driving.add(sample);
         warm |= sample.get(Sample.S.COOLANT_C) >= 80;
         regen.observe(sample.get(Sample.S.CODES_DIST_KM), sample.get(Sample.S.REGEN_DIST_KM));
         if (sample.timeMs >= summaryAt) {
@@ -91,7 +94,7 @@ final class Store {
         String summary = "start_ms=" + first.timeMs + "\nend_ms=" + last.timeMs
                 + "\negr_counted_s=" + Record.number(egr.counted())
                 + "\negr_bad_s=" + Record.number(egr.bad())
-                + "\nwarm=" + (warm ? 1 : 0)
+                + "\nwarm=" + (warm ? 1 : 0) + "\n" + driving.summary().trim()
                 + "\ncodes_dist_km=" + Record.number(last.get(Sample.S.CODES_DIST_KM))
                 + "\nsoot_calc_g=" + Record.number(last.get(Sample.S.SOOT_CALC_G))
                 + "\nash_g=" + Record.number(last.get(Sample.S.ASH_G))
@@ -116,12 +119,39 @@ final class Store {
         List<Map<String, String>> result = new ArrayList<>();
         if (files == null) return result;
         Arrays.sort(files);
-        for (File f : files) result.add(Overview.parse(read(f)));
+        for (File f : files) result.add(withDriving(f));
         return result;
+    }
+
+    /** Adds the carbon score's seconds, once, to a summary written before they were kept. */
+    private static Map<String, String> withDriving(File summary) {
+        String text = read(summary);
+        Map<String, String> drive = Overview.parse(text);
+        File log = new File(summary.getPath().replace(".sum", ".csv"));
+        if (drive.containsKey("run_s") || text.isEmpty() || !log.exists()) return drive;
+        text += DriveStats.fromCsv(read(log)).summary();
+        try {
+            write(summary, text);
+        } catch (IOException ignored) {
+        }
+        return Overview.parse(text);
     }
 
     static Overview overview(Context c) {
         return Overview.of(drives(c), RegenHistory.load(read(new File(c.getFilesDir(), "regen.txt"))).intervals());
+    }
+
+    private static File breathFile(Context c) {
+        return new File(c.getFilesDir(), "breathing.txt");
+    }
+
+    /** The captured breathing tests, oldest first. */
+    static List<Breath.Result> breaths(Context c) {
+        return Breath.load(read(breathFile(c)));
+    }
+
+    static synchronized void addBreath(Context c, Breath.Result r) throws IOException {
+        write(breathFile(c), read(breathFile(c)) + r.line() + "\n");
     }
 
     private static String read(File f) {
@@ -162,6 +192,7 @@ final class Store {
             for (File f : files) add(zip, f);
             File regen = new File(c.getFilesDir(), "regen.txt");
             if (regen.exists()) add(zip, regen);
+            if (breathFile(c).exists()) add(zip, breathFile(c));
         }
         return uri;
     }

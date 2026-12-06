@@ -174,17 +174,19 @@ final class Reader {
         int silent = 0;
         boolean candidates = false;
         while (current()) {
+            // during a breathing test's pull, read only what it needs, without pausing
+            boolean burst = Breath.SHARED.armed() && Breath.hard(sample);
             sample = sample.next(System.currentTimeMillis());
             boolean answered = false;
-            for (String c : Obd.FAST) {
+            for (String c : burst ? Obd.BURST : Obd.FAST) {
                 String reply = send(in, out, c, 6000);
                 replies.put(c, reply);
                 Obd.extract(c, reply, sample);
                 answered |= Obd.data(c, reply) != null;
             }
             candidates = !candidates;
-            boolean slow = SystemClock.elapsedRealtime() >= slowAt;
-            if (candidates && !slow) {
+            boolean slow = !burst && SystemClock.elapsedRealtime() >= slowAt;
+            if (candidates && !slow && !burst) {
                 for (String c : Obd.CANDIDATES) Obd.extract(c, send(in, out, c, 6000), sample);
             }
             if (slow) {
@@ -207,7 +209,7 @@ final class Reader {
                 if (batteryLow) receiver.batteryLow();
             }
             publish();
-            Thread.sleep(500);
+            if (!burst && !(Breath.SHARED.armed() && Breath.hard(sample))) Thread.sleep(500);
         }
     }
 

@@ -2,6 +2,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import uk.ttdiag.Breath;
+import uk.ttdiag.DriveStats;
 import uk.ttdiag.Dtc;
 import uk.ttdiag.Engine;
 import uk.ttdiag.EgrStats;
@@ -66,6 +68,129 @@ public class CoreTest {
             if (e != RegenWatch.Event.NONE) out.append(e).append('@').append(t).append(' ');
         }
         return out.toString();
+    }
+
+    /** The readings added for the intake: load, speed, oxygen, coolant and charge cooler. */
+    private static void extra() {
+        Sample s = new Sample(0);
+        Obd.extract("0104", "41 04 80 \r>", s);
+        Obd.extract("010D", "41 0D 58 \r>", s);
+        Obd.extract("0134", "41 34 80 00 81 00 \r>", s);
+        Obd.extract("0167", "41 67 03 7B 50 \r>", s);
+        check("load and speed", "50.2 88.0", one(s, S.LOAD_PCT) + " " + one(s, S.SPEED_KMH));
+        check("oxygen sensor", "1.0 1.0", one(s, S.LAMBDA) + " " + one(s, S.O2_MA));
+        check("coolant sensors", "83.0 40.0", one(s, S.ECT1_C) + " " + one(s, S.ECT2_C));
+        Obd.extract("0177", "41 77 01 50 00 00 00 \r>", s);
+        check("only the charge sensors fitted", "40.0 NaN", one(s, S.CACT1_C) + " " + one(s, S.CACT2_C));
+        Obd.extract("0177", "NO DATA\r>", s);
+        check("no charge sensors", "NaN", one(s, S.CACT1_C));
+    }
+
+    /** One moment of a hard pull: warm engine, EGR shut, 40 C after the cooler. */
+    private static Sample pull(long ms, double rpm, double pedal, double egr, double map) {
+        Sample s = new Sample(ms);
+        s.set(S.COOLANT_C, 90);
+        s.set(S.RPM, rpm);
+        s.set(S.PEDAL_PCT, pedal);
+        s.set(S.EGR_A_ASK, egr);
+        s.set(S.EGR_A_ACT, egr);
+        s.set(S.EGR_B_ASK, 0);
+        s.set(S.EGR_B_ACT, 0);
+        s.set(S.MAP_KPA, map);
+        s.set(S.MAF_GS, rpm / 30000 * 1100);     // 1100 mg each intake stroke
+        s.set(S.V_103C, map * 10);
+        s.set(S.CACT1_C, 95);
+        s.set(S.CACT2_C, 40);
+        s.set(S.INTAKE_C, 20);
+        s.set(S.SPEED_KMH, rpm * 0.025);
+        return s;
+    }
+
+    /** Four samples up the rev range, then the foot comes off. */
+    private static Breath.Outcome run(Breath b, double egr, double map) {
+        Breath.Outcome last = null;
+        int t = 0;
+        for (double rpm : new double[] { 2100, 2500, 2900, 3300 }) {
+            Breath.Outcome o = b.add(pull(t++ * 600, rpm, 70, egr, map));
+            if (o != null) last = o;
+        }
+        Breath.Outcome o = b.add(pull(t * 600, 3000, 15, egr, map));
+        return o != null ? o : last;
+    }
+
+    private static void breathing() {
+        check("efficiency", "91.4", String.format(java.util.Locale.ROOT, "%.1f",
+                Breath.efficiency(110, 3000, 220, 40)));
+
+        Breath b = new Breath();
+        check("not armed, nothing happens", null, run(b, 0, 220));
+        b.arm();
+        check("hard pull wanted", "true false false", Breath.hard(pull(0, 2500, 70, 0, 220)) + " "
+                + Breath.hard(pull(0, 900, 70, 0, 220)) + " " + Breath.hard(pull(0, 2500, 15, 0, 220)));
+        Breath.Outcome good = run(b, 0, 220);
+        check("captured", "4 2100 3300 CACT 25.0 false", good.result.samples + " " + good.result.rpmLow + " "
+                + good.result.rpmHigh + " " + good.result.source + " "
+                + String.format(java.util.Locale.ROOT, "%.1f", good.result.speedPer1000) + " " + b.armed());
+        check("median efficiency", "91.4", String.format(java.util.Locale.ROOT, "%.1f", good.result.efficiency));
+
+        b.arm();
+        check("EGR open", "the EGR stayed open true", run(b, 12, 220).problem + " " + b.armed());
+        check("no pressure reading", "readings were missing", run(b, 0, Double.NaN).problem);
+        Sample cold = pull(0, 2500, 70, 0, 220);
+        cold.set(S.COOLANT_C, 60);
+        b.add(cold);
+        check("cold engine", "the engine is not warm yet", b.add(pull(600, 2500, 10, 0, 220)).problem);
+        b.add(pull(10_000, 2500, 70, 0, 220));
+        check("too short", "the pull was too short", b.add(pull(10_600, 2500, 10, 0, 220)).problem);
+        b.add(pull(20_000, 1700, 70, 0, 220));
+        check("below the rev range says nothing", null, b.add(pull(20_600, 1700, 10, 0, 220)));
+        b.add(pull(30_000, 2200, 70, 0, 220));
+        b.add(pull(30_600, 2700, 70, 0, 220));
+        b.add(pull(31_200, 3200, 70, 0, 220));
+        check("done as soon as the revs pass the top", false, b.add(pull(31_800, 3700, 70, 0, 220)).result == null);
+
+        List<Breath.Result> saved = Breath.load(good.result.line() + "\nrubbish\n" + good.result.line() + "\n");
+        check("save and load", "2 " + good.result.line(), saved.size() + " " + saved.get(1).line());
+        check("first is the baseline", "baseline", Breath.change(saved, 0));
+        check("same as the first", "+0.0 % from the first", Breath.change(saved, 1));
+        Breath.Result other = Breath.load("1,80.00,4,2100,3300,220,100,40,CACT,36.00").get(0);
+        check("another gear is not compared", "baseline", Breath.change(Arrays.asList(saved.get(0), other), 1));
+    }
+
+    /** One drive summary: seconds running, cold and idling, and whether it warmed up. */
+    private static java.util.Map<String, String> trip(int run, int cold, int idle, int warm) {
+        return Overview.parse("run_s=" + run + "\ntemp_s=" + run + "\ncold_s=" + cold + "\nidle_s=" + idle
+                + "\nwarm=" + warm + "\n");
+    }
+
+    private static void carbon() {
+        DriveStats d = new DriveStats();
+        for (int t = 0; t <= 30; t++) {
+            Sample s = new Sample(t * 1000L);
+            s.set(S.RPM, t <= 10 ? 800 : 2000);
+            s.set(S.SPEED_KMH, t <= 10 ? 0 : 60);
+            s.set(S.COOLANT_C, t <= 20 ? 60 : 90);
+            d.add(s);
+        }
+        d.add(new Sample(600_000));    // engine off after a long gap
+        check("drive seconds", "run_s=30\ntemp_s=30\ncold_s=20\nidle_s=10\n", d.summary());
+        check("the same from a recorded file", "run_s=2\ntemp_s=2\ncold_s=2\nidle_s=2\n",
+                DriveStats.fromCsv("time_ms,rpm,coolant_c,pedal_pct\n0,800,50,14\n1000,800,50,14\n"
+                        + "2000,800,50,14\nbroken\n").summary());
+
+        List<Double> none = Collections.emptyList();
+        java.util.Map<String, String> motorway = trip(1800, 240, 100, 1), city = trip(600, 600, 240, 0);
+        Health.Result good = Health.carbon(Arrays.asList(motorway, motorway, motorway), none);
+        check("long warm drives", 100, good.score);
+        Health.Result bad = Health.carbon(Arrays.asList(city, city, city, city, city), none);
+        check("short cold trips", "11 Engine cold 100 % of the time", bad.score + " " + bad.reasons.get(0));
+        check("regeneration spacing counts", 97,
+                Health.carbon(Arrays.asList(motorway, motorway, motorway), Arrays.asList(200.0, 200.0)).score);
+        Health.Result few = Health.carbon(Arrays.asList(motorway, motorway, trip(60, 60, 60, 0)), none);
+        check("three real drives needed", "null Needs 3 drives and 30 minutes: 2 and 60 so far",
+                few.score + " " + few.reasons.get(0));
+        check("summaries without the seconds are skipped", null,
+                Health.carbon(Arrays.asList(drive(8, 20, 600, 0, "")), none).score);
     }
 
     public static void main(String[] args) {
@@ -162,11 +287,11 @@ public class CoreTest {
         Obd.extract("ATRV", "?\r>", volts);
         check("no voltage", "NaN", one(volts, S.BATTERY_V));
         Engine engine = new Engine();
-        check("nothing read", "[Battery|--|V|, Boost|--|bar|, Coolant|--|°C|, Exhaust|--|°C|]", engine.tiles());
+        check("nothing read", "[Battery|--|V|, Boost|--|bar|, Coolant|--|°C|, Exhaust|--|°C|, Filter pressure|--|hPa|]", engine.tiles());
         Sample run = running(14.4, 201, 70, 400);
         check("no warning", false, engine.add(run));
         check("tiles", "[Battery|14.4|V|engine running, Boost|0.99|bar|peak 0.99, "
-                + "Coolant|70|°C|warming up, Exhaust|400|°C|idle before off]", engine.tiles());
+                + "Coolant|70|°C|warming up, Exhaust|400|°C|idle before off, Filter pressure|--|hPa|]", engine.tiles());
         engine.add(running(14.4, 96, 85, 200));
         check("peak kept, boost not negative", "Boost|0.00|bar|peak 0.99", engine.tiles().get(1));
         int warnings = 0;
@@ -178,10 +303,21 @@ public class CoreTest {
 
         Sample guess = new Sample(0);
         Obd.extract("22116F", "62 11 6F 00 0C \r>", guess);
-        Obd.extract("2210E2", "62 10 E2 FF FE \r>", guess);
-        Obd.extract("22116A", "62 11 6A 0C F3 \r>", guess);
-        check("candidates", "12.0 -2.0 58.4",
-                one(guess, S.P_116F) + " " + one(guess, S.P_10E2) + " " + one(guess, S.T_116A));
+        Obd.extract("22162F", "62 16 2F FF FF \r>", guess);
+        Obd.extract("22103C", "62 10 3C 04 3B \r>", guess);
+        Obd.extract("2211D0", "62 11 D0 0C F3 \r>", guess);
+        check("candidates", "12.0 -1.0 1083.0 58.4", one(guess, S.P_116F) + " " + one(guess, S.P_162F)
+                + " " + one(guess, S.V_103C) + " " + one(guess, S.T_11D0));
+        for (String command : Obd.CANDIDATES) {
+            Sample filled = new Sample(0);
+            Obd.extract(command, "62 " + command.substring(2, 4) + " " + command.substring(4) + " 00 01 \r>", filled);
+            long set = Arrays.stream(S.values()).filter(n -> !Double.isNaN(filled.get(n))).count();
+            check("candidate " + command + " is stored", 1L, set);
+        }
+
+        extra();
+        breathing();
+        carbon();
 
         if (failed > 0) {
             System.out.println(failed + " FAILED");

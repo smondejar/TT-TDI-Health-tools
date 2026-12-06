@@ -89,7 +89,7 @@ final class Views {
 
         void set(Integer value) {
             score = value;
-            setContentDescription(name + " health " + (value == null ? "not measured" : value + " of 100"));
+            setContentDescription(name + " score " + (value == null ? "not measured" : value + " of 100"));
             invalidate();
         }
 
@@ -101,7 +101,7 @@ final class Views {
         @Override
         protected void onDraw(Canvas c) {
             float d = getResources().getDisplayMetrics().density;
-            float x = getWidth() / 2f, y = 66 * d, r = 56 * d;
+            float x = getWidth() / 2f, y = 66 * d, r = Math.min(56 * d, x - 8 * d);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(12 * d);
             paint.setStrokeCap(Paint.Cap.ROUND);

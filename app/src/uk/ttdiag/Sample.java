@@ -9,8 +9,12 @@ public final class Sample {
         SOOT_CALC_G, SOOT_MEAS_G, ASH_G, REGEN_DIST_KM, REGEN_TIME_MIN, DPF_IN_C, DPF_OUT_C,
         COOLANT_C, INTAKE_C, BARO_KPA, EGT1_C, EGT2_C, EGT3_C, EGT4_C, REGEN_BYTE, CODES_DIST_KM, BATTERY_V,
         // Unidentified addresses, recorded raw so that drives can show what they are:
-        // P_ = possibly filter differential pressure, T_ = possibly oil temperature.
-        P_10E2, P_1104, P_116F, P_1438, P_14F5, P_162F, T_1169, T_116A, T_18A4
+        // P_ = possibly filter differential pressure, V_ = possibly that sensor's
+        // voltage, T_ = possibly oil temperature.
+        P_10E2, P_116F, P_14F5, P_162F, V_103C, V_158F, T_1064, T_11D0, T_11E9, T_1644,
+        // for the intake: engine load, road speed, exhaust oxygen, coolant and
+        // charge cooler temperature sensors
+        LOAD_PCT, SPEED_KMH, LAMBDA, O2_MA, ECT1_C, ECT2_C, CACT1_C, CACT2_C
     }
 
     public final long timeMs;
@@ -30,6 +34,12 @@ public final class Sample {
 
     public double get(S name) {
         return values[name.ordinal()];
+    }
+
+    /** Pressure in the intake, kPa: the engine computer's own hPa reading (it goes past 255), else PID 0B. */
+    public double intakeKpa() {
+        double hpa = get(S.V_103C);
+        return Double.isNaN(hpa) ? get(S.MAP_KPA) : hpa / 10;
     }
 
     public void set(S name, double value) {

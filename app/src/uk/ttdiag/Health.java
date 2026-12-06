@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Health scores, 0 to 100. The limits are starting values from the owner's
@@ -13,6 +14,9 @@ import java.util.Locale;
 public final class Health {
     private static final double ASH_FULL_G = 80;
     public static final double EGR_NEEDED_S = 300;
+    private static final int CARBON_DRIVES = 3, CARBON_RECENT = 30;
+    private static final double CARBON_SECONDS = 1800, REAL_DRIVE_S = 120;
+    private static final double[] REGEN_KM = { 100, 200, 350 }, REGEN_SCORE = { 30, 70, 100 };
 
     public static final class Result {
         /** null = not enough data. */
@@ -80,7 +84,7 @@ public final class Health {
         }
         double typical = typicalInterval(intervals);
         if (!Double.isNaN(typical)) {
-            parts.add(new Part(line(typical, new double[] { 100, 200, 350 }, new double[] { 30, 70, 100 }),
+            parts.add(new Part(line(typical, REGEN_KM, REGEN_SCORE),
                     say("Regenerating every %.0f km", typical), "regen spacing",
                     "Favour longer drives. If the spacing stays short, have the pressure sensor checked "
                             + "and the filter checked for cracks or filling up."));
@@ -103,6 +107,65 @@ public final class Health {
         return result(parts, dtcs,
                 "Have the code diagnosed: check the EGR cooler, valves and intake ports for clogging.",
                 "P0401", "P0402");
+    }
+
+    /**
+     * The carbon score: how much the way the car is driven encourages deposits,
+     * 100 = little. It does not measure carbon. Weights and limits are our own
+     * estimates. Uses the newest drives that ran for two minutes or more.
+     */
+    public static Result carbon(List<Map<String, String>> drives, List<Double> intervals) {
+        double temp = 0, cold = 0, run = 0, idle = 0;
+        int used = 0, never = 0;
+        for (int i = drives.size() - 1; i >= 0 && used < CARBON_RECENT; i--) {
+            Map<String, String> d = drives.get(i);
+            double r = Overview.number(d, "run_s"), t = Overview.number(d, "temp_s");
+            double c = Overview.number(d, "cold_s"), still = Overview.number(d, "idle_s");
+            if (!(r >= REAL_DRIVE_S) || Double.isNaN(t + c + still)) continue;
+            used++;
+            run += r;
+            temp += t;
+            cold += c;
+            idle += still;
+            if (!"1".equals(d.get("warm"))) never++;
+        }
+        List<Part> parts = new ArrayList<>();
+        if (used < CARBON_DRIVES || run < CARBON_SECONDS || temp <= 0) {
+            List<String> progress = new ArrayList<>();
+            progress.add(say("Needs 3 drives and 30 minutes: %d and %.0f so far", used, Math.floor(run / 60)));
+            return new Result(null, progress, "not enough data", "");
+        }
+        List<Double> weights = new ArrayList<>();
+        double coldShare = cold / temp, neverShare = (double) never / used, idleShare = idle / run;
+        parts.add(new Part(line(coldShare, new double[] { .15, .35, .60, .85 }, new double[] { 100, 70, 35, 0 }),
+                say("Engine cold %.0f %% of the time", coldShare * 100), "cold running",
+                "Combine short errands into longer trips, so more of the driving is done warm."));
+        weights.add(40.0);
+        parts.add(new Part(line(neverShare, new double[] { 0, .25, .5, .8 }, new double[] { 100, 70, 40, 0 }),
+                say("%d of %d drives never warmed up", never, used), "short trips",
+                "Give the car a run of 20 minutes or more at least once a week."));
+        weights.add(30.0);
+        parts.add(new Part(line(idleShare, new double[] { .15, .30, .50, .70 }, new double[] { 100, 70, 30, 0 }),
+                say("Idling %.0f %% of the time", idleShare * 100), "idling",
+                "Avoid warming up or waiting with the engine idling."));
+        weights.add(20.0);
+        double typical = typicalInterval(intervals);
+        if (!Double.isNaN(typical)) {
+            parts.add(new Part(line(typical, REGEN_KM, REGEN_SCORE),
+                    say("Regenerating every %.0f km", typical), "regen spacing",
+                    "Favour longer drives at a steady speed."));
+            weights.add(10.0);
+        }
+        double sum = 0, weight = 0;
+        for (int i = 0; i < parts.size(); i++) {
+            sum += parts.get(i).score * weights.get(i);
+            weight += weights.get(i);
+        }
+        int score = (int) Math.round(sum / weight);
+        parts.sort((a, b) -> Double.compare(a.score, b.score));
+        List<String> reasons = new ArrayList<>();
+        for (Part p : parts) reasons.add(p.reason);
+        return new Result(score, reasons, parts.get(0).note, score >= 80 ? "Nothing to do." : parts.get(0).advice);
     }
 
     private static Result result(List<Part> parts, Collection<String> dtcs, String codeAdvice, String... capping) {

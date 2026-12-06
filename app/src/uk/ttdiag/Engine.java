@@ -38,11 +38,11 @@ public final class Engine {
 
     /** Pressure above the surrounding air, in bar. */
     private double boost() {
-        double bar = (last.get(Sample.S.MAP_KPA) - last.get(Sample.S.BARO_KPA)) / 100;
+        double bar = (last.intakeKpa() - last.get(Sample.S.BARO_KPA)) / 100;
         return Double.isNaN(bar) ? bar : Math.max(0, bar);
     }
 
-    /** The four tiles: battery, boost, warm-up, turbo. */
+    /** The tiles: battery, boost, warm-up, turbo, filter pressure. */
     public List<Tiles.Tile> tiles() {
         List<Tiles.Tile> tiles = new ArrayList<>();
 
@@ -67,6 +67,10 @@ public final class Engine {
         tiles.add(new Tiles.Tile("Exhaust", number(exhaust, "%.0f"), "°C",
                 Double.isNaN(exhaust) ? "" : hot ? "idle before off" : "ok to switch off",
                 hot ? Tiles.AMBER : Tiles.INK));
+
+        double filter = last.get(Sample.S.P_162F);
+        tiles.add(new Tiles.Tile("Filter pressure", number(filter, "%.0f"), "hPa",
+                Double.isNaN(filter) ? "" : "unconfirmed", Tiles.INK));
         return tiles;
     }
 

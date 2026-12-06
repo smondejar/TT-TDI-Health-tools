@@ -46,14 +46,17 @@ public final class Obd {
     }
 
     /** Read every round. */
-    public static final String[] FAST = { "010C", "0110", "010B", "0149", "0169", "018B", "2211B2" };
-    /** Pressure candidates: read every other round, not in the slow rounds. */
-    public static final String[] CANDIDATES = { "2210E2", "221104", "22116F", "221438", "2214F5", "22162F" };
+    public static final String[] FAST = { "010C", "0110", "010B", "0149", "0169", "018B", "2211B2",
+        "0104", "010D", "0134" };
+    /** Read, and nothing else, while the driver pulls hard during a breathing test. */
+    public static final String[] BURST = { "010C", "0110", "0149", "0169", "010D", "22103C" };
+    /** Pressure and sensor voltage candidates: read every other round, not in the slow rounds. */
+    public static final String[] CANDIDATES = { "2210E2", "22116F", "2214F5", "22162F", "22103C", "22158F" };
     /** Read about every 30 s. */
     public static final String[] SLOW = {
         "22114F", "22114E", "22178C", "221156", "22115E", "2210F9",
         "0105", "010F", "0133", "0178", "0131", "ATRV",
-        "221169", "22116A", "2218A4",
+        "221064", "2211D0", "2211E9", "221644", "0167", "0177",
     };
 
     /** Puts the numbers of one reply into the sample; NaN if there was no value. */
@@ -92,15 +95,30 @@ public final class Obd {
             break;
         case "018B": into.set(Sample.S.REGEN_BYTE, one(d, 1)); break;   // recorded, not interpreted
         case "0131": into.set(Sample.S.CODES_DIST_KM, word(d, 0)); break;
+        case "0104": into.set(Sample.S.LOAD_PCT, percent(one(d, 0))); break;
+        case "010D": into.set(Sample.S.SPEED_KMH, one(d, 0)); break;
+        case "0134":
+            into.set(Sample.S.LAMBDA, word(d, 0) / 32768.0);
+            into.set(Sample.S.O2_MA, word(d, 2) / 256.0 - 128);
+            break;
+        case "0167":    // the first byte says which sensors are fitted
+            into.set(Sample.S.ECT1_C, fitted(d, 0, 1) - 40);
+            into.set(Sample.S.ECT2_C, fitted(d, 1, 2) - 40);
+            break;
+        case "0177":
+            into.set(Sample.S.CACT1_C, fitted(d, 0, 1) - 40);
+            into.set(Sample.S.CACT2_C, fitted(d, 1, 2) - 40);
+            break;
         case "2210E2": into.set(Sample.S.P_10E2, signed(d)); break;
-        case "221104": into.set(Sample.S.P_1104, signed(d)); break;
         case "22116F": into.set(Sample.S.P_116F, signed(d)); break;
-        case "221438": into.set(Sample.S.P_1438, signed(d)); break;
         case "2214F5": into.set(Sample.S.P_14F5, signed(d)); break;
         case "22162F": into.set(Sample.S.P_162F, signed(d)); break;
-        case "221169": into.set(Sample.S.T_1169, (word(d, 0) - 2731) / 10.0); break;
-        case "22116A": into.set(Sample.S.T_116A, (word(d, 0) - 2731) / 10.0); break;
-        case "2218A4": into.set(Sample.S.T_18A4, (word(d, 0) - 2731) / 10.0); break;
+        case "22103C": into.set(Sample.S.V_103C, word(d, 0)); break;
+        case "22158F": into.set(Sample.S.V_158F, word(d, 0)); break;
+        case "221064": into.set(Sample.S.T_1064, (word(d, 0) - 2731) / 10.0); break;
+        case "2211D0": into.set(Sample.S.T_11D0, (word(d, 0) - 2731) / 10.0); break;
+        case "2211E9": into.set(Sample.S.T_11E9, (word(d, 0) - 2731) / 10.0); break;
+        case "221644": into.set(Sample.S.T_1644, (word(d, 0) - 2731) / 10.0); break;
         default: break;
         }
     }
@@ -117,6 +135,11 @@ public final class Obd {
 
     private static double one(int[] d, int at) {
         return d != null && d.length > at ? d[at] : Double.NaN;
+    }
+
+    /** The byte at a place, if the bit of the first byte says that sensor exists. */
+    private static double fitted(int[] d, int bit, int at) {
+        return d != null && d.length > 0 && (d[0] & 1 << bit) != 0 ? one(d, at) : Double.NaN;
     }
 
     private static double word(int[] d, int at) {

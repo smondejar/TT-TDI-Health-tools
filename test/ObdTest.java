@@ -25,12 +25,27 @@ public class ObdTest {
         uk.ttdiag.Overview none = uk.ttdiag.Overview.of(new java.util.ArrayList<>(), new java.util.ArrayList<>());
         String got = uk.ttdiag.Tiles.of(rows, none).toString();
         String want = "[DPF health|--||not enough data, EGR health|--||not enough data, "
-                + "Intake trend|0||warm drives, Soot calculated|15.9|g|measured -5.4 g, Oil ash|27.3|g|, "
+                + "Carbon score|--||not enough data, Soot calculated|15.9|g|measured -5.4 g, Oil ash|27.3|g|, "
                 + "Since regeneration|142|km|772 min, EGR A|19|%|asked 20 %, EGR B|--|%|asked --]";
         boolean ok = want.equals(got) && uk.ttdiag.Tiles.of(new java.util.ArrayList<>(), none).isEmpty()
                 && Obd.QUERIES.length == uk.ttdiag.Tiles.ROWS - 1;
         if (!ok) failed++;
         System.out.println((ok ? "ok   " : "FAIL ") + "tiles " + got);
+
+        // each car tile holds the two readings its title names, with the unit beside the name
+        StringBuilder car = new StringBuilder();
+        for (uk.ttdiag.Tiles.Pair p : uk.ttdiag.Tiles.car(uk.ttdiag.Tiles.of(rows, none))) {
+            car.append(p.title).append(": ").append(p.top.label).append(' ').append(p.top.value)
+                    .append(" / ").append(p.bottom.label).append(' ').append(p.bottom.value).append("; ");
+        }
+        String pairs = "DPF · Ash: DPF health -- / Ash  g 27.3; "
+                + "EGR · Carbon: EGR health -- / Carbon score --; "
+                + "Soot · Regen: Soot  g 15.9 / Since regen  km 142; "
+                + "EGR valves: EGR A  % 19 / EGR B  % --; ";
+        boolean paired = pairs.equals(car.toString())
+                && uk.ttdiag.Tiles.car(new java.util.ArrayList<>()).isEmpty();
+        if (!paired) failed++;
+        System.out.println((paired ? "ok   " : "FAIL ") + "car pairs " + car);
     }
 
     public static void main(String[] args) {

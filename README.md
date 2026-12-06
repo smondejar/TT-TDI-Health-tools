@@ -26,23 +26,28 @@ cleared. The app has no internet permission.
   regeneration, filter temperatures, EGR asked and actual, air mass.
 - **Health:** DPF and EGR scores with reasons and what to do; regeneration
   spacing; stored and pending fault codes.
-- **Engine:** battery voltage, boost, warm-up state, exhaust cool-down hint.
+- **Engine:** battery voltage, boost, warm-up state, exhaust cool-down hint, filter pressure (unconfirmed).
+- **Carbon score:** 0 to 100 from driving habits (cold running, idling, regeneration spacing). It is an estimate, not a measurement.
+- **Breathing test:** a button that watches one hard third-gear pull and compares the air taken in with the intake pressure and temperature.
 - **Regeneration alert:** notification and spoken message for a *possible*
   active regeneration.
 - **Recording:** one CSV per drive, exported as a zip.
-- **Car screen:** two tabs of tiles in Android Auto; choice of background.
+- **Car screen:** two tabs of large tiles in Android Auto, two readings each; the chosen background photo is shown across them.
 
 ## What has been tried
-| | State (v0.9) |
+| | State (v0.14) |
 |---|---|
 | Readings, recording, export | Worked on the car (v0.5) |
 | Soot, ash, regeneration distance and time | Matched OBDeleven |
 | Car tiles and spoken test alert | Seen and heard on the car (v0.5 to v0.6) |
-| Engine tab, background choice, candidate recording | Computer tests only |
+| Candidate recording, EGR score | Worked on the car (v0.13) |
+| Engine tab, background photo | Computer tests only |
+| Carbon score, car tile layout | Computer tests only (v0.13) |
+| Breathing test | Did not catch a pull in v0.13; fixed in v0.14, not yet tried |
 | Regeneration alert | Never yet seen a real regeneration |
-| EGR score | Needs a longer warm drive than tried so far |
-| Intake carbon trend | Not built: only counts warm drives |
-| Filter differential pressure, oil temperature | Addresses not identified yet |
+| Carbon build-up | No direct reading exists over OBD; the score only reflects habits |
+| Filter pressure | Very likely 162F/14F5 (hPa); to be confirmed against another tool |
+| Oil temperature | Address not found |
 
 ## Install
 1. Download the APK from **Releases** and install it (Android 12 or later).

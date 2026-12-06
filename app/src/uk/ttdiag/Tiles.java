@@ -47,7 +47,38 @@ public final class Tiles {
         }
     }
 
+    /** One car tile: two readings, one above the other, under a title. */
+    public static final class Pair {
+        public final String title;
+        public final Tile top, bottom;
+
+        Pair(String title, Tile top, Tile bottom) {
+            this.title = title;
+            this.top = top;
+            this.bottom = bottom;
+        }
+    }
+
     private Tiles() {
+    }
+
+    /** The unit goes beside the name, so that the number can be as large as the tile allows. */
+    private static Tile big(Tile t, String label) {
+        return new Tile(label, t.value, "", "", t.colour);
+    }
+
+    /**
+     * The eight tiles of {@link #of} as the car's four. Android Auto fixes the
+     * tile size and only one row of four fits, so each carries two readings.
+     */
+    public static List<Pair> car(List<Tile> t) {
+        List<Pair> pairs = new ArrayList<>();
+        if (t.size() < 8) return pairs;
+        pairs.add(new Pair("DPF · Ash", big(t.get(0), "DPF health"), big(t.get(4), "Ash  g")));
+        pairs.add(new Pair("EGR · Carbon", big(t.get(1), "EGR health"), big(t.get(2), "Carbon score")));
+        pairs.add(new Pair("Soot · Regen", big(t.get(3), "Soot  g"), big(t.get(5), "Since regen  km")));
+        pairs.add(new Pair("EGR valves", big(t.get(6), "EGR A  %"), big(t.get(7), "EGR B  %")));
+        return pairs;
     }
 
     /** The number at the front of "15.86 g", with the given decimals; "--" if none. */
@@ -80,8 +111,7 @@ public final class Tiles {
         String[] b = egr(v[EGR_B]);
         tiles.add(score("DPF health", health.dpf));
         tiles.add(score("EGR health", health.egr));
-        // the comparison itself is not built yet: show what has been collected
-        tiles.add(new Tile("Intake trend", String.valueOf(health.warmDrives), "", "warm drives", MUTE));
+        tiles.add(score("Carbon score", health.carbon));
         tiles.add(new Tile("Soot calculated", number(v[SOOT], 1), "g",
                 "measured " + with(number(v[MEASURED], 1), "g"), INK));
         tiles.add(new Tile("Oil ash", number(v[ASH], 1), "g", "", INK));

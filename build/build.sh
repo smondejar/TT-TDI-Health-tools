@@ -12,7 +12,7 @@ docker run --rm -e APK="/obd/out/tt-diagnostics-$VERSION.apk" -v "$O":/obd tt-an
   JAR=$SDK/platforms/android-35/android.jar
   W=/tmp/w; mkdir -p $W/gen $W/classes $W/dex $W/test
   # parser tests on the replies recorded from the car
-  javac -nowarn -d $W/test /obd/app/src/uk/ttdiag/Obd.java /obd/app/src/uk/ttdiag/Tiles.java /obd/app/src/uk/ttdiag/Sample.java /obd/app/src/uk/ttdiag/Dtc.java /obd/app/src/uk/ttdiag/Record.java /obd/app/src/uk/ttdiag/RegenHistory.java /obd/app/src/uk/ttdiag/EgrStats.java /obd/app/src/uk/ttdiag/Health.java /obd/app/src/uk/ttdiag/RegenWatch.java /obd/app/src/uk/ttdiag/Overview.java /obd/app/src/uk/ttdiag/Engine.java /obd/test/ObdTest.java /obd/test/CoreTest.java
+  javac -nowarn -d $W/test /obd/app/src/uk/ttdiag/Obd.java /obd/app/src/uk/ttdiag/Tiles.java /obd/app/src/uk/ttdiag/Sample.java /obd/app/src/uk/ttdiag/Dtc.java /obd/app/src/uk/ttdiag/Record.java /obd/app/src/uk/ttdiag/RegenHistory.java /obd/app/src/uk/ttdiag/EgrStats.java /obd/app/src/uk/ttdiag/Health.java /obd/app/src/uk/ttdiag/RegenWatch.java /obd/app/src/uk/ttdiag/Overview.java /obd/app/src/uk/ttdiag/Engine.java /obd/app/src/uk/ttdiag/Breath.java /obd/app/src/uk/ttdiag/DriveStats.java /obd/test/ObdTest.java /obd/test/CoreTest.java
   java -cp $W/test ObdTest
   java -cp $W/test CoreTest
   $BT/aapt2 compile --dir /obd/app/res -o $W/res.zip

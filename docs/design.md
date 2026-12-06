@@ -117,3 +117,20 @@ From the brief, left out: manual sliders, file upload and the preset scenarios
 
 ## Left to the builder
 Screen spacing, file column names, how steady-state is detected beyond the above.
+
+## Breathing test (added 2026-12-05, approved; replaces the idle comparison above)
+- Armed on the phone while parked. One hard pull, 3rd gear, 2000-3500 rpm.
+- Counts only: coolant >= 80 C, pedal reading >= 60, both EGR valves <= 3 %,
+  intake pressure below 255 kPa (the end of PID 0B's scale). Needs 3 readings.
+- Result: air per intake stroke as a share of what pressure and temperature
+  allow (charge cooler temperature if the engine gives it). Compared with the
+  first result in the same gear. No score and no limits yet.
+- Spoken result either way, with the reason when nothing was captured.
+- Unproven: whether the EGR shuts and the pressure stays on scale in such a pull.
+
+## Carbon score (added 2026-12-05, approved)
+- 0-100, higher is better. Rates driving habits; does not measure carbon. Not
+  part of "Overall". Replaces "Intake drives" on the car screen.
+- Last 30 drives of 2 minutes or more; needs 3 of them and 30 minutes.
+- Weighted: time with coolant < 80 C (40), drives never reaching 80 C (30),
+  idling (20), regeneration spacing when known (10). All limits are estimates.

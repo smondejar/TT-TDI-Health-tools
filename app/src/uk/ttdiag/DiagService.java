@@ -24,7 +24,6 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
     // two tabs under the root
     private static final String ROOT = "root", READINGS = "readings", ENGINE = "engine";
     private static final int SIZE = 256;
-    private static final String[] TITLES = { "DPF · Ash", "EGR · Intake", "Soot · Regen", "EGR valves" };
     private MediaSession session;
     private String shown = "", shownEngine = "";
     private boolean asked, refused;     // recording is started once per visit
@@ -77,7 +76,7 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
             boolean live = "Live".equals(Reader.get().status());
             for (Tiles.Tile t : Reader.get().engine()) {
                 Tiles.Tile shownTile = live ? t : new Tiles.Tile(t.label, "--", "", "", Tiles.MUTE);
-                items.add(item("engine-" + t.label, t.label, picture(shownTile, null, true)));
+                items.add(item("engine-" + t.label, t.label, picture(items.size(), shownTile, null, true)));
             }
             result.sendResult(items);
             return;
@@ -86,21 +85,19 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
         // Old numbers are never shown as if they were live.
         if (!"Live".equals(Reader.get().status()) || tiles.isEmpty()) {
             items.add(item("status", Reader.get().status(),
-                    picture(new Tiles.Tile("", "...", "", "", Tiles.MUTE), null)));
+                    picture(0, new Tiles.Tile("", "...", "", "", Tiles.MUTE), null)));
         } else {
-            // Android Auto fixes the tile size and only one row of four fits,
-            // so each tile carries two readings, one above the other.
-            for (int i = 0; i < TITLES.length; i++) {
-                items.add(item("tile" + i, TITLES[i], picture(tiles.get(i), tiles.get(i + TITLES.length))));
+            for (Tiles.Pair p : Tiles.car(tiles)) {
+                items.add(item("tile" + items.size(), p.title, picture(items.size(), p.top, p.bottom)));
             }
             // warnings take a tile's place, so that nothing moves off screen
             if (RecordService.regenerating()) {
                 items.set(0, item("regen", "REGEN (possible)",
-                        picture(new Tiles.Tile("", "REGEN", "", "keep driving", Tiles.AMBER), null)));
+                        picture(0, new Tiles.Tile("", "REGEN", "", "keep driving", Tiles.AMBER), null)));
             }
             if (refused && !RecordService.running()) {
                 items.set(1, item("norecord", "Open on phone",
-                        picture(new Tiles.Tile("", "!", "", "not recording", Tiles.AMBER), null)));
+                        picture(1, new Tiles.Tile("", "!", "", "not recording", Tiles.AMBER), null)));
             }
         }
         result.sendResult(items);
@@ -124,15 +121,16 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
         return new MediaBrowser.MediaItem(d, MediaBrowser.MediaItem.FLAG_PLAYABLE);
     }
 
-    /** One reading filling the square, or two sharing it. */
-    private Bitmap picture(Tiles.Tile top, Tiles.Tile bottom) {
-        return picture(top, bottom, false);
+    /** One reading filling the square, or two sharing it; at is the place in the row. */
+    private Bitmap picture(int at, Tiles.Tile top, Tiles.Tile bottom) {
+        return picture(at, top, bottom, false);
     }
 
-    private Bitmap picture(Tiles.Tile top, Tiles.Tile bottom, boolean withUnit) {
+    private Bitmap picture(int at, Tiles.Tile top, Tiles.Tile bottom, boolean withUnit) {
         Bitmap bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bitmap);
         c.drawColor(Look.tile(this));
+        Look.paintPhoto(this, c, at, SIZE);
         if (bottom == null) {
             text(c, top.value, withUnit ? 128 : 144, 104, top.colour, true);
             if (withUnit) text(c, top.unit, 168, 36, Tiles.MUTE, false);
@@ -147,12 +145,10 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
         return bitmap;
     }
 
-    /** Name, value with its unit, and a note, in half the square. */
+    /** A name and a large number in half the square. */
     private static void half(Canvas c, Tiles.Tile t, float y) {
-        text(c, t.label, y + 28, 24, Tiles.MUTE, false);
-        String value = t.unit.isEmpty() || "--".equals(t.value) ? t.value : t.value + " " + t.unit;
-        text(c, value, y + 87, 60, t.colour, true);
-        text(c, t.note, y + 116, 22, Tiles.MUTE, false);
+        text(c, t.label, y + 32, 28, Tiles.MUTE, false);
+        text(c, t.value, y + 112, 94, t.colour, true);
     }
 
     /** Centred, shrunk if it would not fit the tile. */
@@ -162,6 +158,7 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
         p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(Typeface.create(Typeface.SANS_SERIF, bold ? Typeface.BOLD : Typeface.NORMAL));
         p.setTextSize(size);
+        p.setShadowLayer(6, 0, 2, 0xE0000000);     // keeps the text clear over a photo
         float width = p.measureText(s);
         if (width > SIZE - 24) p.setTextSize(size * (SIZE - 24) / width);
         c.drawText(s, SIZE / 2f, baseline, p);
@@ -178,12 +175,12 @@ public final class DiagService extends MediaBrowserService implements Reader.Lis
     @Override
     public void changed() {
         // Redraw only when something on screen differs, to limit flicker.
-        String now = Look.chosen(this) + Reader.get().status() + RecordService.regenerating() + Tiles.of(Reader.get().rows(), Store.overview(this));
+        String now = Look.stamp(this) + Reader.get().status() + RecordService.regenerating() + Tiles.of(Reader.get().rows(), Store.overview(this));
         if (!now.equals(shown)) {
             shown = now;
             notifyChildrenChanged(READINGS);
         }
-        StringBuilder engine = new StringBuilder(Look.chosen(this) + Reader.get().status());
+        StringBuilder engine = new StringBuilder(Look.stamp(this) + Reader.get().status());
         for (Tiles.Tile t : Reader.get().engine()) engine.append(t);
         if (!engine.toString().equals(shownEngine)) {
             shownEngine = engine.toString();

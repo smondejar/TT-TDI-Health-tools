@@ -124,6 +124,23 @@ public final class RecordService extends Service implements Reader.Listener {
         } catch (IOException e) {
             Log.w("ttdiag", "could not write the drive log", e);
         }
+        breathing(Breath.SHARED.add(sample));
+    }
+
+    private void breathing(Breath.Outcome outcome) {
+        if (outcome == null) return;
+        if (outcome.result == null) {
+            alert.say("Breathing test: not captured",
+                    "Breathing test not captured: " + outcome.problem + ".");
+            return;
+        }
+        try {
+            Store.addBreath(this, outcome.result);
+            alert.say("Breathing test captured", "Breathing test captured.");
+        } catch (IOException e) {
+            Log.w("ttdiag", "could not save the breathing test", e);
+            alert.say("Breathing test not saved", "The breathing test could not be saved.");
+        }
     }
 
     private Notification notification() {
@@ -146,6 +163,7 @@ public final class RecordService extends Service implements Reader.Listener {
     public void onDestroy() {
         running = false;
         regenerating = false;
+        Breath.SHARED.cancel();     // nothing listens for the pull without recording
         main.removeCallbacks(watch);
         if (alert != null) alert.close();
         if (store != null) {

@@ -89,7 +89,9 @@ final class Alert {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         manager.createNotificationChannel(
                 new NotificationChannel("regen", "Alerts", NotificationManager.IMPORTANCE_HIGH));
-        manager.notify(title.startsWith("Battery") ? 3 : 2, new Notification.Builder(context, "regen")
+        // one notification each for battery, breathing test and regeneration
+        int id = title.startsWith("Battery") ? 3 : title.startsWith("Breathing") ? 4 : 2;
+        manager.notify(id, new Notification.Builder(context, "regen")
                 .setSmallIcon(android.R.drawable.stat_sys_warning)
                 .setContentTitle(title)
                 .setContentText(text)

@@ -38,8 +38,10 @@ public final class MainActivity extends Activity implements Reader.Listener {
     private Button[] tabs;
     private Alert test;
 
-    private Views.Gauge dpfGauge, egrGauge;
+    private Views.Gauge dpfGauge, egrGauge, carbonGauge;
+    private TextView habits;
     private TextView overall, whyTitle, why, todo, dpfList, trend, codes;
+    private Button breath;
 
     private LinearLayout values;
     private TextView soot, measured, ash, distance, time, before, after, air, rpm;
@@ -49,6 +51,8 @@ public final class MainActivity extends Activity implements Reader.Listener {
 
     private TextView past;
     private long loadedAt;
+    private List<Breath.Result> breaths = new java.util.ArrayList<>();
+    private boolean intakeCodes;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -140,6 +144,8 @@ public final class MainActivity extends Activity implements Reader.Listener {
         egrGauge = new Views.Gauge(this, "EGR");
         gauges.addView(dpfGauge, Views.weighted());
         gauges.addView(egrGauge, Views.weighted());
+        carbonGauge = new Views.Gauge(this, "Carbon");
+        gauges.addView(carbonGauge, Views.weighted());
         first.addView(gauges);
         overall = text(first, 14, Tiles.MUTE, false);
         overall.setGravity(Gravity.CENTER);
@@ -151,10 +157,15 @@ public final class MainActivity extends Activity implements Reader.Listener {
         todo = text(second, 16, Tiles.INK, false);
 
         dpfList = titled("DPF, weakest first");
-        trend = titled("Intake carbon trend (estimate)");
+        habits = titled("Carbon score: driving habits, weakest first");
+        trend = titled("Intake breathing (estimate)");
+        breath = new Button(this);
+        breath.setOnClickListener(view -> breathingTest());
+        ((LinearLayout) trend.getParent()).addView(breath);
         codes = titled("Fault codes (read only)");
         health.addView(Views.label(this, "Score limits are starting values, not VW data. "
-                + "EGR health judges valve position, not gas flow.", 13, Tiles.MUTE, false));
+                + "EGR health judges valve position, not gas flow. The carbon score "
+                + "rates how you drive; it does not measure carbon.", 13, Tiles.MUTE, false));
     }
 
     private void buildLive() {
@@ -298,15 +309,21 @@ public final class MainActivity extends Activity implements Reader.Listener {
             Overview o = Store.overview(this);
             showHealth(o);
             showHistory(Store.drives(this), o.intervals);
+            breaths = Store.breaths(this);
         }
+        showBreath();
         showLive(state);
     }
 
     private void showHealth(Overview o) {
         dpfGauge.set(o.dpf.score);
         egrGauge.set(o.egr.score);
+        carbonGauge.set(o.carbon.score);
+        StringBuilder carbon = new StringBuilder();
+        for (String reason : o.carbon.reasons) carbon.append(reason).append('\n');
+        habits.setText(carbon.append(o.carbon.score == null ? "" : o.carbon.advice).toString().trim());
         overall.setText(o.overall == null ? "Overall: waiting for both scores"
-                : "Overall " + o.overall + " (the lower of the two)");
+                : "Overall " + o.overall + " (the lower of DPF and EGR)");
 
         boolean egrWorse = o.egr.score != null && (o.dpf.score == null || o.egr.score < o.dpf.score);
         Health.Result worst = egrWorse ? o.egr : o.dpf;
@@ -331,13 +348,57 @@ public final class MainActivity extends Activity implements Reader.Listener {
         dpf.append("Filter pressure: not measured").append(egrLine);
         dpfList.setText(dpf);
 
-        String intake = "Collecting: " + o.warmDrives + " warm drives recorded.\n"
-                + "The comparison with them is not built yet.";
-        if (o.stored != null && (o.stored.contains("P0299") || o.stored.contains("P0401"))) {
-            intake += "\nA stored fault code suggests having the intake checked.";
-        }
-        trend.setText(intake);
+        intakeCodes = o.stored != null && (o.stored.contains("P0299") || o.stored.contains("P0401"));
         codes.setText("Stored: " + list(o.stored) + "\nPending: " + list(o.pending));
+    }
+
+    private void breathingTest() {
+        if (Breath.SHARED.armed()) {
+            Breath.SHARED.cancel();
+            changed();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Breathing test")
+                .setMessage("Start this while parked, then put the phone away.\n\n"
+                        + "With the engine warm, in 3rd gear, accelerate firmly from below 2000 to "
+                        + "3500 rpm. Only where it is safe and legal; there is no hurry, the app waits.\n\n"
+                        + "It says aloud whether it caught the pull. Use 3rd gear every time, "
+                        + "on a similar flat road.")
+                .setPositiveButton("Start the test", (dialog, which) -> {
+                    if (RecordService.start(this)) {
+                        Breath.SHARED.arm();
+                    } else {
+                        Toast.makeText(this, "Recording could not start", Toast.LENGTH_LONG).show();
+                    }
+                    changed();
+                })
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
+    private void showBreath() {
+        breath.setText(Breath.SHARED.armed() ? "Cancel breathing test" : "Breathing test");
+        StringBuilder s = new StringBuilder();
+        if (Breath.SHARED.armed()) {
+            s.append("Waiting for a hard pull.");
+            if (!Breath.SHARED.problem().isEmpty()) {
+                s.append(" Last try: ").append(Breath.SHARED.problem()).append('.');
+            }
+            s.append("\n\n");
+        }
+        if (breaths.isEmpty()) {
+            s.append("No test captured yet.");
+        } else {
+            SimpleDateFormat when = new SimpleDateFormat("d MMM HH:mm", Locale.UK);
+            for (int i = breaths.size() - 1; i >= 0 && i >= breaths.size() - 5; i--) {
+                Breath.Result r = breaths.get(i);
+                s.append(String.format(Locale.UK, "%s   %.1f %%   %s%n",
+                        when.format(new Date(r.timeMs)), r.efficiency, Breath.change(breaths, i)));
+            }
+            s.append("Only a lasting fall over several tests means anything.");
+        }
+        if (intakeCodes) s.append("\nA stored fault code suggests having the intake checked.");
+        trend.setText(s);
     }
 
     private static String list(List<String> codes) {
